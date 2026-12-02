@@ -265,8 +265,32 @@ namespace Shawn.Utils.Wpf
             }
         }
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(System.Drawing.Point pt, uint dwFlags);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hMonitor, uint dpiType, out uint dpiX, out uint dpiY);
+
         public static uint GetPrimaryScreenScaleFactor()
         {
+            try
+            {
+                // MONITOR_DEFAULTTOPRIMARY (1) + MDT_EFFECTIVE_DPI (0): live effective dpi of the primary
+                // monitor; the legacy ratio below freezes when the two frameworks disagree after a scale change
+                var hMonitor = MonitorFromPoint(new System.Drawing.Point(0, 0), 1);
+                if (hMonitor != IntPtr.Zero
+                    && GetDpiForMonitor(hMonitor, 0, out uint dpiX, out uint dpiY) == 0
+                    && dpiX >= 96)
+                {
+                    var live = dpiX * 100 / 96;
+                    if (live >= 100)
+                        return live;
+                }
+            }
+            catch (Exception)
+            {
+                // shcore missing (pre-1607) or access issue: fall through to the legacy ratio
+            }
             uint sf = 100;
             try
             {
